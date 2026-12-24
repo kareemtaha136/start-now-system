@@ -14,7 +14,7 @@ const nums = (v, d) => (v || d).split(",").map((x) => parseInt(x.trim(), 10)).fi
 // Midnight Eastern at the start of January 15. Never reuse promotional copy
 // after the deadline, including on delayed runs for earlier signups.
 const OFFER_END = Date.parse("2027-01-15T05:00:00Z");
-function feedbackMessage(template) {
+function feedbackMessage(template, recipient) {
   if (!template?.sender?.email || !template.replyTo || template.isActive === false) {
     throw new Error("Check the day-two sender, reply address and activation");
   }
@@ -24,6 +24,9 @@ function feedbackMessage(template) {
   return {
     sender: { name: template.sender.name || "ZeroHours", email: template.sender.email },
     replyTo: { email: template.replyTo },
+    // Keep one private copy for matching reviews only while rewards are active.
+    ...(offer && recipient.trim().toLowerCase() !== template.replyTo.trim().toLowerCase()
+      ? { bcc: [{ email: template.replyTo }] } : {}),
     subject: "How did Just Start work for you?",
     htmlContent: `<div style="font:16px/1.6 Arial,sans-serif;max-width:560px;margin:auto">
       <p>Hey,</p>
@@ -63,7 +66,7 @@ export default async () => {
         if (step.attr === "FOLLOWUP1_AT") {
           // Keep the reply address in Brevo, outside this public repository.
           feedbackTemplate ??= await brevo("GET", `/smtp/templates/${step.template}`);
-          message = feedbackMessage(feedbackTemplate);
+          message = feedbackMessage(feedbackTemplate, c.email);
         }
         await brevo("POST", "/smtp/email", { to: [{ email: c.email }], ...message, tags: ["guide-followup"] });
         await brevo("PUT", `/contacts/${encodeURIComponent(c.email)}`, { attributes: { [step.attr]: new Date().toISOString() } });
