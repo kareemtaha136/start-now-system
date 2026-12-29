@@ -228,7 +228,7 @@
       if (btn) { btn.disabled = true; btn.textContent = "Sending your guide…"; }
       const fd = new FormData(guideForm);
       const withTimeout = (p) => Promise.race([p, new Promise((r) => setTimeout(r, 6000))]);
-      await Promise.allSettled([
+      const results=await Promise.allSettled([
         withTimeout(fetch("/api/guide", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -245,7 +245,9 @@
         })),
       ]);
       if (btn) { btn.disabled = false; btn.innerHTML = orig; }
-      window.location.href = "/guide/thank-you/";
+      const delivery=results[0].status==='fulfilled'&&results[0].value.ok?await results[0].value.json().catch(()=>null):null;
+        if(delivery?.emailed){window.zhRecord?.('guide_signup');window.location.href='/guide/thank-you/'}
+        else{const msg=document.getElementById('guideStatus');if(msg)msg.innerHTML='We couldn’t confirm email delivery. <a download href="/assets/docs/zerohours-just-start-free-guide.pdf?v=3">Download the free ebook here</a>.'}
     });
   }
 
@@ -265,7 +267,7 @@
         const P = window.Paddle;
         if (!P) return reject(new Error("Paddle missing"));
         if (cfg.environment === "sandbox") P.Environment.set("sandbox");
-        P.Initialize({ token: cfg.clientToken });
+        P.Initialize({token:cfg.clientToken,eventCallback:e=>{const name=({'checkout.loaded':'checkout_open','checkout.completed':'purchase','checkout.closed':'checkout_close','checkout.error':'checkout_error'})[e.name];if(name)window.zhRecord?.(name)}});
         resolve(P);
       };
       if (window.Paddle) return ready();
@@ -305,7 +307,7 @@
         },
       });
     } catch (err) {
-      console.error(err);
+      window.zhRecord?.('checkout_error');console.error(err);
       errors.forEach((el) => (el.hidden = false));
       const pricing = document.querySelector("#pricing");
       if (pricing) pricing.scrollIntoView({ behavior: "smooth" });
